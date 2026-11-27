@@ -68,6 +68,7 @@
           {% if pending_discounts %}<span class="ml-1 rounded-full bg-brand-pink px-2 py-0.5 text-xs text-white">{{ pending_discounts }}</span>{% endif %}</a>
         <a href="{% url 'neighbor_items' %}" class="block whitespace-nowrap rounded-lg px-3 py-3 lg:py-2 {% nav_active '/sales/neighbors' %}">Neighbor items</a>
         <a href="{% url 'reports' %}" class="block whitespace-nowrap rounded-lg px-3 py-3 lg:py-2 {% nav_active '/reports' %}">Reports</a>
+        <a href="{% url 'damaged_list' %}" class="block whitespace-nowrap rounded-lg px-3 py-3 lg:py-2 {% nav_active '/inventory/damaged' %}">Damaged &amp; expired</a>
         <a href="{% url 'stock_value' %}" class="block whitespace-nowrap rounded-lg px-3 py-3 lg:py-2 {% nav_active '/inventory/valuation' %}">Stock worth</a>
         <a href="{% url 'user_list' %}" class="block whitespace-nowrap rounded-lg px-3 py-3 lg:py-2 {% nav_active '/users' %}">Users</a>
         <a href="{% url 'audit_log' %}" class="block whitespace-nowrap rounded-lg px-3 py-3 lg:py-2 {% nav_active '/audit' %}">Audit log</a>

@@ -45,6 +45,17 @@ class DebtListView(LoginRequiredMixin, ListView):
         ctx["status"] = self.request.GET.get("status", "open")
         ctx["q"] = self.request.GET.get("q", "")
         ctx["summary"] = debt_summary()
+        ctx["by"] = self.request.GET.get("by", "debt")
+        if ctx["by"] == "customer":
+            groups = {}
+            for d in self.get_queryset():  # one row per customer: every debt added together
+                g = groups.setdefault(d.customer_id, {"customer": d.customer, "count": 0, "total": 0, "paid": 0, "balance": 0, "latest": d.issued_on})
+                g["count"] += 1
+                g["total"] += d.total
+                g["paid"] += d.paid_amount
+                g["balance"] += d.balance_amount
+                g["latest"] = max(g["latest"], d.issued_on)
+            ctx["groups"] = sorted(groups.values(), key=lambda g: -g["balance"])
         return ctx
 
 
@@ -78,7 +89,14 @@ class DebtCreateView(OwnerRequiredMixin, FormPageMixin, CreateView):
         form.instance.created_by = self.request.user
         response = super().form_valid(form)
         log(self.request.user, "debt created", self.object, f"{self.object.total} FCFA")
-        messages.success(self.request, "Debt recorded.")
+        customer = self.object.customer
+        owed = Debt.objects.with_balance().filter(customer=customer)
+        n, balance = owed.count(), sum(d.balance_amount for d in owed)
+        messages.success(
+            self.request,
+            f"Debt recorded. {customer.name} now owes {balance:,} FCFA in total".replace(",", " ")
+            + (f" ({n} separate debts, all still on the register)." if n > 1 else "."),
+        )
         return response
 
     def get_success_url(self):

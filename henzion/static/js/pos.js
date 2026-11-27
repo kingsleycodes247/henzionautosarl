@@ -60,7 +60,7 @@
     const cat = $('cat-filter').value;
     return PRODUCTS.filter((p) => {
       if (cat === '__none__' ? p.category : (cat && p.category !== cat)) return false;
-      return !q || (p.name + ' ' + p.sku + ' ' + p.category).toLowerCase().includes(q);
+      return !q || (p.name + ' ' + p.sku + ' ' + p.category + ' ' + (p.origin || '') + ' ' + (p.condition && p.condition !== 'good' ? p.condition : '')).toLowerCase().includes(q);
     });
   }
 
@@ -76,7 +76,7 @@
       return `<button type="button" data-id="${p.id}" ${out && !canOpen ? 'disabled' : ''}
         class="rounded-lg border px-3 py-2 text-left text-sm ${out && !canOpen ? 'bg-slate-50 opacity-50' : 'hover:border-pink-400 hover:bg-pink-50'}">
         <div class="font-medium leading-tight">${esc(p.name)}</div>
-        <div class="mt-0.5"><span class="rounded-full ${p.category ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500'} px-2 py-0.5 text-[11px] font-medium">${p.category ? esc(p.category) : 'No category'}</span></div>
+        <div class="mt-0.5"><span class="rounded-full ${p.category ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500'} px-2 py-0.5 text-[11px] font-medium">${p.category ? esc(p.category) : 'No category'}</span>${p.condition === 'damaged' ? ' <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">DAMAGED</span>' : p.condition === 'expired' ? ' <span class="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">EXPIRED</span>' : ''}</div>
         <div class="mt-1 flex justify-between text-xs text-slate-500"><span>${esc(p.sku)}</span><span>${out ? (canOpen ? 'shelf empty · open a carton' : 'out of stock') : p.stock + ' in stock'}</span></div>
         <div class="mt-1 font-semibold text-brand-navy">${fmt(p.price)} FCFA</div></button>`;
     }).join('') || '<p class="text-sm text-slate-500">No product matches.</p>';

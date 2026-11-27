@@ -41,6 +41,22 @@
         <td class="py-2 text-right">{{ c.cost|fcfa }}</td><td class="py-2 text-right font-medium">{{ c.retail|fcfa }}</td></tr>
       {% empty %}<tr><td class="py-3 text-slate-500">No products yet.</td></tr>{% endfor %}
     </table></div>
+
+    <h2 class="mt-6 font-semibold">Local vs foreign</h2>
+    <div class="overflow-x-auto"><table class="mt-2 w-full text-sm">
+      <tr class="text-xs uppercase text-slate-500"><td></td><td class="text-right">At cost</td><td class="text-right">At price</td></tr>
+      {% for o in origins %}
+      <tr class="border-t"><td class="py-2">{{ o.name }}
+          <span class="ml-1 rounded px-1.5 py-0.5 text-[10px] font-semibold {% if o.name == 'Not set' %}bg-slate-100 text-slate-500{% elif o.local %}bg-emerald-100 text-emerald-700{% else %}bg-sky-100 text-sky-700{% endif %}">{% if o.name == 'Not set' %}?{% elif o.local %}LOCAL{% else %}FOREIGN{% endif %}</span>
+          <div class="text-xs text-slate-500">{{ o.units|qty }} item{{ o.units|pluralize }}</div></td>
+        <td class="py-2 text-right">{{ o.cost|fcfa }}</td><td class="py-2 text-right font-medium">{{ o.retail|fcfa }}</td></tr>
+      {% endfor %}
+    </table></div>
+
+    {% if clearance.products %}
+    <a href="{% url 'damaged_list' %}" class="mt-6 block rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+      Not counted above: <strong>{{ clearance.units|qty }}</strong> damaged/expired item{{ clearance.units|pluralize }} (cost {{ clearance.cost|fcfa }}, selling price {{ clearance.retail|fcfa }}). See Damaged &amp; expired →</a>
+    {% endif %}
   </section>
 
   <section class="lg:col-span-2">

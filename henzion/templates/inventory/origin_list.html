@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mx-auto max-w-2xl">
+  <a href="{% url 'product_list' %}" class="text-xs text-slate-500 hover:underline">← Products</a>
+  <h1 class="text-2xl font-bold">Countries of origin</h1>
+  <p class="mt-1 text-sm text-slate-600">Mark each country as <strong>local</strong> (your own country) or <strong>foreign</strong>, then choose a country on every product. You can then filter products and see stock worth by local and foreign.</p>
+
+  <div class="mt-4 overflow-x-auto rounded-xl bg-white shadow-sm">
+    <table class="w-full text-sm">
+      <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">Country</th><th class="px-4 py-3">Type</th><th class="px-4 py-3 text-right">Products</th><th></th></tr></thead>
+      {% for c in countries %}
+      <tr class="border-t">
+        <td class="px-4 py-3 font-medium">{{ c.name }}</td>
+        <td class="px-4 py-3"><span class="rounded px-2 py-0.5 text-xs font-medium {% if c.is_local %}bg-emerald-100 text-emerald-700{% else %}bg-sky-100 text-sky-700{% endif %}">{% if c.is_local %}Local{% else %}Foreign{% endif %}</span></td>
+        <td class="px-4 py-3 text-right">{{ c.product_count }}</td>
+        <td class="px-4 py-3 text-right whitespace-nowrap">
+          <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="pk" value="{{ c.pk }}">
+            <button class="text-xs text-slate-600 hover:underline">Make {% if c.is_local %}foreign{% else %}local{% endif %}</button></form> ·
+          <form method="post" class="inline" onsubmit="return confirm('Remove {{ c.name|escapejs }}? Its products stay, but their origin becomes not set.')">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="pk" value="{{ c.pk }}">
+            <button class="text-xs text-red-600 hover:underline">Remove</button></form>
+        </td>
+      </tr>
+      {% empty %}<tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">No countries yet.</td></tr>{% endfor %}
+    </table>
+  </div>
+
+  <form method="post" class="mt-5 space-y-3 rounded-xl bg-white p-5 shadow-sm">
+    {% csrf_token %}<input type="hidden" name="action" value="add">
+    <h2 class="font-semibold">Add a country</h2>
+    {{ form.non_field_errors }}
+    <div><label class="mb-1 block text-sm font-medium" for="{{ form.name.id_for_label }}">Name</label>{{ form.name }}{% for e in form.name.errors %}<p class="mt-1 text-xs text-red-600">{{ e }}</p>{% endfor %}</div>
+    <label class="flex items-center gap-2 text-sm">{{ form.is_local }} This is a local country</label>
+    <button class="rounded-lg bg-brand-pink px-5 py-2 text-sm font-semibold text-white">Add country</button>
+  </form>
+</div>
+{% endblock %}

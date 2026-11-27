@@ -50,7 +50,7 @@ def pos(request):
             return JsonResponse({"ok": False, "error": str(exc)}, status=400)
         return JsonResponse({"ok": True, "redirect": reverse("sale_detail", args=[sale.pk])})
 
-    all_products = list(Product.objects.with_stock().select_related("category").filter(is_active=True))
+    all_products = list(Product.objects.with_stock().select_related("category", "origin").filter(is_active=True))
     # retail listing id -> the carton product that can be opened to refill it
     cartons = {
         c.retail_version_id: {"id": c.pk, "name": c.name, "pieces": c.pieces_per_carton, "stock": num_qty(c.stock_qty)}
@@ -59,7 +59,8 @@ def pos(request):
     products = [
         {"id": p.pk, "name": p.name, "sku": p.sku, "price": p.selling_price,
          "stock": num_qty(p.stock_qty), "unit": p.unit, "category": p.category.name if p.category else "",
-         "half": p.allow_half, "carton": cartons.get(p.pk)}
+         "half": p.allow_half, "carton": cartons.get(p.pk),
+         "condition": p.condition, "origin": p.origin.name if p.origin else ""}
         for p in all_products
     ]
     cs = CompanySettings.get()

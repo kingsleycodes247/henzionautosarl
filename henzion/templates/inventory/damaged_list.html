@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block content %}
+<a href="{% url 'product_list' %}" class="text-xs text-slate-500 hover:underline">← Products</a>
+<h1 class="text-2xl font-bold">Damaged &amp; expired goods</h1>
+<p class="mt-1 text-sm text-slate-600">Move goods that are damaged or past their date out of normal stock, then set the price the cashier can sell them for (it may be below cost). They show on the till marked <strong>DAMAGED</strong> or <strong>EXPIRED</strong>, and do not count in stock worth or low-stock alerts.</p>
+
+<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 text-sm">
+  <div class="rounded-xl bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Units left</div><div class="mt-1 text-lg font-bold">{{ totals.units|qty }}</div></div>
+  <div class="rounded-xl bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Cost tied up</div><div class="mt-1 text-lg font-bold">{{ totals.cost|fcfa }}</div></div>
+  <div class="rounded-xl bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">If all sold</div><div class="mt-1 text-lg font-bold text-emerald-700">{{ totals.price|fcfa }}</div></div>
+  <div class="rounded-xl bg-white p-4 shadow-sm"><div class="text-xs uppercase text-red-600">Expected loss</div><div class="mt-1 text-lg font-bold text-red-700">{{ totals.loss|fcfa }}</div></div>
+</div>
+
+<form method="post" class="mt-5 grid gap-4 rounded-xl bg-white p-5 shadow-sm sm:grid-cols-2">
+  {% csrf_token %}<input type="hidden" name="action" value="mark">
+  <h2 class="font-semibold sm:col-span-2">Mark goods as damaged or expired</h2>
+  {% if form.non_field_errors %}<div class="sm:col-span-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ form.non_field_errors }}</div>{% endif %}
+  {% for field in form %}
+  <div class="{% if field.name == 'product' or field.name == 'note' %}sm:col-span-2{% endif %}">
+    <label for="{{ field.id_for_label }}" class="mb-1 block text-sm font-medium">{{ field.label }}</label>
+    {{ field }}
+    {% if field.help_text %}<p class="mt-1 text-xs text-slate-500">{{ field.help_text }}</p>{% endif %}
+    {% for e in field.errors %}<p class="mt-1 text-xs text-red-600">{{ e }}</p>{% endfor %}
+  </div>
+  {% endfor %}
+  <div class="sm:col-span-2"><button class="rounded-lg bg-brand-pink px-5 py-2 text-sm font-semibold text-white">Move to damaged / expired</button></div>
+</form>
+
+<h2 class="mt-8 font-semibold">On sale now</h2>
+<div class="mt-2 overflow-x-auto rounded-xl bg-white shadow-sm">
+<table class="w-full text-sm">
+  <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr>
+    <th class="px-4 py-3">Item</th><th class="px-4 py-3 text-right">Left</th><th class="px-4 py-3 text-right">Cost</th>
+    <th class="px-4 py-3 text-right">Selling price</th><th class="px-4 py-3 text-right">Per unit</th><th class="px-4 py-3"></th></tr></thead>
+  {% for i in live %}
+  <tr class="border-t align-top">
+    <td class="px-4 py-3"><div class="font-medium">{{ i.name }}</div>
+      <div class="text-xs text-slate-500">{{ i.sku }}{% if i.expiry_date %} · expiry {{ i.expiry_date|date:"d M Y" }}{% endif %}</div></td>
+    <td class="px-4 py-3 text-right font-semibold">{{ i.stock_qty|qty }}</td>
+    <td class="px-4 py-3 text-right text-slate-500">{{ i.cost_price|fcfa }}</td>
+    <td class="px-4 py-3 text-right">
+      <form method="post" class="flex items-center justify-end gap-1">{% csrf_token %}<input type="hidden" name="action" value="price"><input type="hidden" name="pk" value="{{ i.pk }}">
+        <input type="number" name="price" min="0" value="{{ i.selling_price }}" class="w-24 rounded border border-slate-300 px-2 py-1 text-right" aria-label="Selling price">
+        <button class="rounded border px-2 py-1 text-xs hover:bg-slate-50">Save</button></form></td>
+    <td class="px-4 py-3 text-right font-medium {% if i.margin < 0 %}text-red-600{% else %}text-emerald-700{% endif %}">{% if i.margin > 0 %}+{% endif %}{{ i.margin|fcfa }}</td>
+    <td class="px-4 py-3 text-right whitespace-nowrap">
+      <form method="post" class="inline" onsubmit="return confirm('Throw away all {{ i.stock_qty|qty }} of {{ i.name|escapejs }}? This records the loss and removes it from the till.')">{% csrf_token %}
+        <input type="hidden" name="action" value="writeoff"><input type="hidden" name="pk" value="{{ i.pk }}">
+        <button class="text-xs text-red-600 hover:underline">Write off</button></form> ·
+      <a class="text-xs text-slate-600 hover:underline" href="{% url 'movement_list' %}?product={{ i.pk }}">History</a></td>
+  </tr>
+  {% empty %}<tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">Nothing damaged or expired right now.</td></tr>{% endfor %}
+</table></div>
+{% if gone %}<p class="mt-3 text-xs text-slate-500">Finished (sold out or written off): {% for i in gone %}{{ i.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+{% endblock %}

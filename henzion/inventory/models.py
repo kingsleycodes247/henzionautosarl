@@ -17,6 +17,28 @@ class Category(models.Model):
         return self.name
 
 
+class Country(models.Model):
+    """Where goods come from. 'Local' countries (e.g. Cameroon) are grouped apart from foreign ones."""
+
+    name = models.CharField(max_length=60, unique=True)
+    is_local = models.BooleanField("Local (home country)", default=False)
+
+    class Meta:
+        ordering = ["-is_local", "name"]
+        verbose_name_plural = "countries"
+
+    def __str__(self):
+        return f"{self.name} ({'local' if self.is_local else 'foreign'})"
+
+    @classmethod
+    def ensure_defaults(cls):
+        """First use: Cameroon is local; Nigeria and China are foreign. The boss can add or remove any."""
+        if not cls.objects.exists():
+            cls.objects.create(name="Cameroon", is_local=True)
+            cls.objects.create(name="Nigeria", is_local=False)
+            cls.objects.create(name="China", is_local=False)
+
+
 def clean_qty(value):
     """4.0 -> 4, 4.5 -> Decimal('4.5'): whole numbers stay whole everywhere they are shown."""
     value = Decimal(value or 0)
@@ -52,6 +74,18 @@ class Product(models.Model):
         verbose_name="Retail listing of this carton",
         help_text="The '(RETAIL)' product that opened cartons are moved into.",
     )
+    origin = models.ForeignKey(
+        Country, null=True, blank=True, on_delete=models.SET_NULL, related_name="products",
+        verbose_name="Country of origin",
+    )
+    GOOD, DAMAGED, EXPIRED = "good", "damaged", "expired"
+    CONDITION_CHOICES = [(GOOD, "Good"), (DAMAGED, "Damaged"), (EXPIRED, "Expired")]
+    condition = models.CharField(max_length=8, choices=CONDITION_CHOICES, default=GOOD, db_index=True)
+    damaged_from = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="clearance_items",
+        help_text="For damaged/expired stock: the normal product it came from.",
+    )
+    expiry_date = models.DateField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -71,6 +105,10 @@ class Product(models.Model):
         return clean_qty(value)
 
     @property
+    def is_clearance(self):
+        return self.condition != self.GOOD
+
+    @property
     def can_open_carton(self):
         return bool(self.retail_version_id and self.pieces_per_carton)
 
@@ -88,7 +126,9 @@ class StockMovement(models.Model):
     ADJUSTMENT = "adjustment"
     OPENING = "opening"
     TRANSFER = "transfer"
+    WRITEOFF = "writeoff"
     KIND_CHOICES = [
+        (WRITEOFF, "Written off (thrown away)"),
         (TRANSFER, "Carton opened (moved to shelf)"),
         (OPENING, "Opening stock"),
         (RECEIPT, "Stock received"),

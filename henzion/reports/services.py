@@ -89,7 +89,7 @@ def build_report(start, end):
         daily.append({"date": day, "count": agg["n"] or 0, "total": agg["total"] or 0})
         day += timedelta(days=1)
 
-    low_stock = [p for p in Product.objects.with_stock().filter(is_active=True) if p.stock_qty <= p.reorder_level][:15]
+    low_stock = [p for p in Product.objects.with_stock().filter(is_active=True) if p.stock_qty <= p.reorder_level and not p.is_clearance][:15]
 
     return {
         "start": start, "end": end,

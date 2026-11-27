@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db import transaction
 from django.db.models import Sum
 
@@ -16,9 +18,19 @@ def stock_valuation():
     """
     rows = []
     categories = {}
+    origins = {}
+    clearance = {"units": 0, "cost": 0, "retail": 0, "products": 0}  # damaged / expired goods, kept apart
     totals = {"units": 0, "cost": 0, "retail": 0, "profit": 0, "products": 0, "missing_cost": 0}
 
-    for p in Product.objects.with_stock().select_related("category").filter(is_active=True):
+    for p in Product.objects.with_stock().select_related("category", "origin").filter(is_active=True):
+        if p.is_clearance:
+            q = clean_qty(max(p.stock_qty, 0))
+            if q > 0:
+                clearance["units"] += q
+                clearance["cost"] += line_money(p.cost_price, q)
+                clearance["retail"] += line_money(p.selling_price, q)
+                clearance["products"] += 1
+            continue
         qty = clean_qty(max(p.stock_qty, 0))  # never count negative stock as value
         cost_value = line_money(p.cost_price, qty)
         retail_value = line_money(p.selling_price, qty)
@@ -32,6 +44,13 @@ def stock_valuation():
         cat["units"] += qty
         cat["cost"] += cost_value
         cat["retail"] += retail_value
+
+        oname = p.origin.name if p.origin else "Not set"
+        org = origins.setdefault(oname, {
+            "name": oname, "local": bool(p.origin and p.origin.is_local), "units": 0, "cost": 0, "retail": 0})
+        org["units"] += qty
+        org["cost"] += cost_value
+        org["retail"] += retail_value
 
         totals["units"] += qty
         totals["cost"] += cost_value
@@ -47,6 +66,8 @@ def stock_valuation():
         "rows": rows,
         "totals": totals,
         "categories": sorted(categories.values(), key=lambda c: -c["cost"]),
+        "origins": sorted(origins.values(), key=lambda o: (not o["local"], -o["cost"])),
+        "clearance": clearance,
     }
 
 
@@ -83,3 +104,105 @@ def open_carton(user, carton_id, count=1):
         "retail_id": retail.pk, "retail_stock": num_qty(
             StockMovement.objects.filter(product=retail).aggregate(s=Sum("quantity"))["s"] or 0),
     }
+
+
+CONDITION_LABELS = {Product.DAMAGED: "DAMAGED", Product.EXPIRED: "EXPIRED"}
+CONDITION_SKU = {Product.DAMAGED: "DMG", Product.EXPIRED: "EXP"}
+
+
+def _unique_sku(base):
+    sku, n = base[:40], 1
+    while Product.objects.filter(sku=sku).exists():
+        n += 1
+        tail = f"-{n}"
+        sku = base[: 40 - len(tail)] + tail
+    return sku
+
+
+@transaction.atomic
+def mark_damaged(user, product_id, quantity, condition, clearance_price, expiry_date=None, note=""):
+    """Takes `quantity` out of normal stock and puts it on a separate 'damaged' / 'expired' product that the
+    cashier can sell at any price the boss chooses (even below cost). Returns the clearance product."""
+    if condition not in CONDITION_LABELS:
+        raise StockError("Choose damaged or expired.")
+    source = Product.objects.select_for_update().filter(pk=product_id, is_active=True).first()
+    if source is None or source.is_clearance:
+        raise StockError("Choose a normal product from the list.")
+    qty = Decimal(str(quantity))
+    if qty <= 0 or (qty * 2) % 1 != 0 or (qty % 1 != 0 and not source.allow_half):
+        raise StockError("Enter a whole number" + (" or a half." if source.allow_half else "."))
+    price = int(clearance_price)
+    if price < 0:
+        raise StockError("The price can't be negative.")
+    in_stock = StockMovement.objects.filter(product=source).aggregate(s=Sum("quantity"))["s"] or 0
+    if qty > in_stock:
+        raise StockError(f"Only {fmt_qty(in_stock)} of {source.name} in stock.")
+
+    label = CONDITION_LABELS[condition]
+    target = Product.objects.select_for_update().filter(damaged_from=source, condition=condition).first()
+    if target is None:
+        target = Product.objects.create(
+            name=f"{source.name} ({label})"[:160], sku=_unique_sku(f"{source.sku[:34]}-{CONDITION_SKU[condition]}"),
+            category=source.category, unit=source.unit, origin=source.origin, allow_half=source.allow_half,
+            cost_price=source.cost_price, selling_price=price, reorder_level=0,
+            condition=condition, damaged_from=source, expiry_date=expiry_date, is_active=True,
+        )
+    else:
+        target.cost_price, target.selling_price = source.cost_price, price
+        if expiry_date:
+            target.expiry_date = expiry_date
+        target.is_active = True
+        target.save()
+    why = f"Marked {label.lower()}" + (f": {note}" if note else "")
+    StockMovement.objects.create(product=source, kind=StockMovement.TRANSFER, quantity=-qty, note=why[:200], created_by=user)
+    StockMovement.objects.create(product=target, kind=StockMovement.TRANSFER, quantity=qty, note=why[:200], created_by=user)
+    log(user, f"goods marked {label.lower()}", source, f"{fmt_qty(qty)} -> {target.name} at {price} FCFA (cost {source.cost_price})")
+    return target
+
+
+@transaction.atomic
+def set_clearance_price(user, product_id, price):
+    item = Product.objects.select_for_update().filter(pk=product_id).exclude(condition=Product.GOOD).first()
+    if item is None:
+        raise StockError("This is not a damaged/expired item.")
+    price = int(price)
+    if price < 0:
+        raise StockError("The price can't be negative.")
+    old, item.selling_price = item.selling_price, price
+    item.save(update_fields=["selling_price"])
+    log(user, "clearance price changed", item, f"{old} -> {price}")
+    return item
+
+
+@transaction.atomic
+def write_off(user, product_id, quantity=None, note=""):
+    """Throws away damaged/expired stock (no sale): the quantity leaves the shelf and is recorded as a loss."""
+    item = Product.objects.select_for_update().filter(pk=product_id).exclude(condition=Product.GOOD).first()
+    if item is None:
+        raise StockError("This is not a damaged/expired item.")
+    in_stock = StockMovement.objects.filter(product=item).aggregate(s=Sum("quantity"))["s"] or 0
+    qty = Decimal(str(quantity)) if quantity not in (None, "") else Decimal(in_stock)
+    if qty <= 0 or qty > in_stock:
+        raise StockError(f"Nothing to write off (stock: {fmt_qty(in_stock)}).")
+    StockMovement.objects.create(
+        product=item, kind=StockMovement.WRITEOFF, quantity=-qty, note=(note or "Thrown away")[:200], created_by=user)
+    log(user, "goods written off", item, f"{fmt_qty(qty)} (cost {line_money(item.cost_price, qty)} FCFA)")
+    return qty
+
+
+@transaction.atomic
+def set_stock(user, product_id, new_qty, reason="Stock corrected on the product page"):
+    """Makes the stock on hand equal `new_qty` by recording the difference in the ledger (history is kept)."""
+    product = Product.objects.select_for_update().get(pk=product_id)
+    new_qty = Decimal(str(new_qty))
+    if new_qty < 0 or (new_qty * 2) % 1 != 0 or (new_qty % 1 != 0 and not product.allow_half):
+        raise StockError("Stock must be a whole number" + (" or a half." if product.allow_half else "."))
+    current = StockMovement.objects.filter(product=product).aggregate(s=Sum("quantity"))["s"] or Decimal(0)
+    delta = new_qty - current
+    if delta == 0:
+        return Decimal(0)
+    StockMovement.objects.create(
+        product=product, kind=StockMovement.ADJUSTMENT, quantity=delta,
+        note=f"{reason}: {fmt_qty(current)} -> {fmt_qty(new_qty)}"[:200], created_by=user)
+    log(user, "stock corrected", product, f"{fmt_qty(current)} -> {fmt_qty(new_qty)}")
+    return delta

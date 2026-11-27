@@ -45,7 +45,7 @@ def dashboard(request):
     user = request.user
     done = Sale.objects.filter(status=Sale.COMPLETED)
 
-    low = [p for p in Product.objects.with_stock().filter(is_active=True) if p.stock_qty <= p.reorder_level]
+    low = [p for p in Product.objects.with_stock().filter(is_active=True) if p.stock_qty <= p.reorder_level and not p.is_clearance]
     ctx = {"today": today, "low_stock": low[:8], "low_stock_count": len(low)}
     waiting = Proforma.objects.filter(status=Proforma.OPEN, valid_until__gte=today)
     ctx["unpaid"] = {

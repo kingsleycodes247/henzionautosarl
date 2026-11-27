@@ -9,6 +9,8 @@
     <a href="{% url 'receive_stock' %}" class="rounded-lg bg-brand-navy px-4 py-2 text-white">Receive stock</a>
     <a href="{% url 'adjust_stock' %}" class="rounded-lg border bg-white px-4 py-2">Adjust stock</a>
     <a href="{% url 'category_list' %}" class="rounded-lg border bg-white px-4 py-2">Categories</a>
+    <a href="{% url 'origin_list' %}" class="rounded-lg border bg-white px-4 py-2">Countries</a>
+    <a href="{% url 'damaged_list' %}" class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-amber-800">Damaged &amp; expired</a>
   </div>
   {% endif %}
 </div>
@@ -28,10 +30,23 @@
     {% for c in categories %}<option value="{{ c.pk }}" {% if category == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
     <option value="none" {% if category == 'none' %}selected{% endif %}>No category</option>
   </select>
+  <select name="origin" class="rounded-lg border border-slate-300 px-3 py-2" aria-label="Local or foreign">
+    <option value="">Local &amp; foreign</option>
+    <option value="local" {% if origin == 'local' %}selected{% endif %}>Local only</option>
+    <option value="foreign" {% if origin == 'foreign' %}selected{% endif %}>Foreign only</option>
+    {% for c in countries %}<option value="{{ c.pk }}" {% if origin == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+    <option value="none" {% if origin == 'none' %}selected{% endif %}>Origin not set</option>
+  </select>
+  <select name="condition" class="rounded-lg border border-slate-300 px-3 py-2" aria-label="Condition">
+    <option value="">Any condition</option>
+    <option value="good" {% if condition == 'good' %}selected{% endif %}>Good only</option>
+    <option value="damaged" {% if condition == 'damaged' %}selected{% endif %}>Damaged</option>
+    <option value="expired" {% if condition == 'expired' %}selected{% endif %}>Expired</option>
+  </select>
   <label class="flex items-center gap-2"><input type="checkbox" name="low" value="1" {% if low %}checked{% endif %}> Low stock only</label>
   <label class="flex items-center gap-2"><input type="checkbox" name="show" value="all" {% if show == 'all' %}checked{% endif %}> Show inactive</label>
   <button class="rounded-lg bg-slate-800 px-4 py-2 text-white">Filter</button>
-  {% if q or category or low or show %}<a href="{% url 'product_list' %}" class="px-2 py-2 text-brand-pink">Clear</a>{% endif %}
+  {% if q or category or origin or condition or low or show %}<a href="{% url 'product_list' %}" class="px-2 py-2 text-brand-pink">Clear</a>{% endif %}
 </form>
 
 <div class="mt-4 overflow-x-auto rounded-xl bg-white shadow-sm">
@@ -41,12 +56,14 @@
     <th class="px-4 py-3 text-right">Price</th><th class="px-4 py-3 text-right">In stock</th>{% if user.is_owner %}<th class="px-4 py-3 text-right">Stock worth</th>{% endif %}<th></th></tr></thead>
   {% for p in products %}
   <tr class="border-t {% if not p.is_active %}opacity-50{% endif %}">
-    <td class="px-4 py-3"><div class="font-medium">{{ p.name }}</div><div class="text-xs text-slate-500">{{ p.sku }}</div></td>
+    <td class="px-4 py-3"><div class="font-medium">{{ p.name }}
+      {% if p.condition == 'damaged' %}<span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">DAMAGED</span>{% elif p.condition == 'expired' %}<span class="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">EXPIRED</span>{% endif %}</div>
+      <div class="text-xs text-slate-500">{{ p.sku }}{% if p.origin %} · <span class="{% if p.origin.is_local %}text-emerald-700{% else %}text-sky-700{% endif %}">{{ p.origin.name }}{% if p.origin.is_local %} (local){% else %} (foreign){% endif %}</span>{% endif %}</div></td>
     <td class="px-4 py-3">{% if p.category %}<a class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-pink-100" href="?category={{ p.category_id }}">{{ p.category }}</a>{% else %}-{% endif %}</td>
     {% if user.is_owner %}<td class="px-4 py-3 text-right text-slate-500">{{ p.cost_price|fcfa }}</td>{% endif %}
     <td class="px-4 py-3 text-right">{{ p.selling_price|fcfa }}</td>
-    <td class="px-4 py-3 text-right font-semibold {% if p.stock_qty <= p.reorder_level %}text-amber-600{% endif %}">{{ p.stock_qty|qty }} <span class="text-xs font-normal text-slate-500">{{ p.unit }}</span>
-      {% if p.stock_qty <= p.reorder_level %}<div class="text-xs font-normal text-amber-600">low</div>{% endif %}</td>
+    <td class="px-4 py-3 text-right font-semibold {% if p.stock_qty <= p.reorder_level and not p.is_clearance %}text-amber-600{% endif %}">{{ p.stock_qty|qty }} <span class="text-xs font-normal text-slate-500">{{ p.unit }}</span>
+      {% if p.stock_qty <= p.reorder_level and not p.is_clearance %}<div class="text-xs font-normal text-amber-600">low</div>{% endif %}</td>
     {% if user.is_owner %}<td class="px-4 py-3 text-right">{{ p.stock_qty|mul:p.selling_price|fcfa }}<div class="text-xs text-slate-500">cost {{ p.stock_qty|mul:p.cost_price|fcfa }}</div></td>{% endif %}
     <td class="px-4 py-3 text-right whitespace-nowrap">
       {% if p.retail_version_id and p.pieces_per_carton and p.stock_qty >= 1 %}

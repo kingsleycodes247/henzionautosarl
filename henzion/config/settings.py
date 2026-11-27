@@ -105,7 +105,20 @@ LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "login"
 
 # Email
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = env('EMAIL_HOST', default='smtp.gmail.com')
+EMAIL_PORT = 587
+EMAIL_HOST_USER = env('EMAIL_HOST_USER', default='dreamstechsolutions001@gmail.com')
+EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default='xrbd sltc vnvs hnls')
+EMAIL_USE_TLS = 'True'
+EMAIL_TIMEOUT = 10
 
+# Web Push (phone notifications). Generate with: python manage.py generate_vapid_keys
+VAPID_PUBLIC_KEY = 'BCerx8DIL22OIqGbYWyhIPlPGVcwZIKtLfB7r6vLzlBA9PajKmYkNB02Wrmn7qgiPI_4ky1-iiIp9JSvPVlQ5pU'
+VAPID_PRIVATE_KEY = 'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5E2E5CZdv6-S50j-DcITNYA5slakT6zE6viDlTKx7u-hRANCAAQnq8fAyC9tjiKhm2FsoSD5TxlXMGSCrS3we6-ry85QQPT2oypmJDQdNlq5p-6oIjyP-JMtfooiKfSUrz1ZUOaV'
+VAPID_CONTACT = env("VAPID_CONTACT", "mailto:kingsleycodes247@gmail.com")
+
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='dreamstechsolutions001@gmail.com')
 
 # WhatsApp Cloud API
 WHATSAPP_TOKEN = env("WHATSAPP_TOKEN")
